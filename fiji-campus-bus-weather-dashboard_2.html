@@ -1,0 +1,578 @@
+<!DOCTYPE html>
+<!--
+  ============================================================
+  FIJI CAMPUS BUS & WEATHER DASHBOARD
+  A single standalone file: HTML structure + CSS styling + JS logic.
+  No build step, no libraries — just open it in a browser.
+
+  Two jobs:
+    1. Turn a student's bus-fare budget (FJD) into a number of rides
+       at $1.50 per ride, printed as a tear-off bus ticket.
+    2. Show today's Nadi weather, because the queue at the bus stand
+       is a very different experience in the rain.
+  ============================================================
+-->
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Fiji Campus Bus &amp; Weather Dashboard</title>
+
+<!-- Web fonts: a heavy grotesque for display, a clean sans for body,
+     and a monospace face for anything that behaves like printed data. -->
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,700;12..96,800&family=Instrument+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+
+<style>
+/* ---------- 1. DESIGN TOKENS ------------------------------------
+   Every colour and size in the page comes from these variables, so
+   the whole theme can be re-tuned from one place.                  */
+:root{
+  --sea:      #0F4C4A;   /* deep lagoon teal — headers, dark panels */
+  --ink:      #0E2A26;   /* body text                               */
+  --paper:    #E9EDE4;   /* page background, like recycled card     */
+  --card:     #FFFFFF;   /* ticket + weather card surfaces          */
+  --marigold: #F0A830;   /* bus livery yellow — the primary accent  */
+  --hibiscus: #B5342A;   /* alerts and errors                       */
+  --mist:     #B9C8BC;   /* hairlines and muted text                */
+
+  --display: "Bricolage Grotesque", "Arial Black", sans-serif;
+  --body:    "Instrument Sans", system-ui, sans-serif;
+  --mono:    "IBM Plex Mono", ui-monospace, monospace;
+
+  --radius: 4px;         /* tickets have crisp corners, not soft ones */
+}
+
+/* ---------- 2. BASE ---------------------------------------------- */
+*{ box-sizing: border-box; }
+
+body{
+  margin: 0;
+  padding: 24px 20px 64px;
+  background: var(--paper);
+  /* Faint diagonal stripes: the hazard tape on a bus stand kerb. */
+  background-image: repeating-linear-gradient(
+      -45deg, rgba(15,76,74,.035) 0 2px, transparent 2px 14px);
+  color: var(--ink);
+  font-family: var(--body);
+  line-height: 1.55;
+}
+
+.wrap{ max-width: 940px; margin: 0 auto; }
+
+/* ---------- 3. ROUTE BOARD (header) ------------------------------
+   Styled after the destination board bolted above a bus windscreen. */
+.board{
+  background: var(--sea);
+  color: var(--paper);
+  border-radius: var(--radius);
+  padding: 20px 22px;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 14px;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.board h1{
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(28px, 6vw, 46px);
+  letter-spacing: -0.03em;
+  line-height: .95;
+  margin: 0;
+  text-transform: uppercase;
+}
+.board h1 span{ color: var(--marigold); display: block; }
+
+.route{
+  font-family: var(--mono);
+  font-size: 12px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--mist);
+  text-align: right;
+}
+.route strong{ color: var(--paper); font-weight: 500; }
+
+/* ---------- 4. GRID ---------------------------------------------- */
+.grid{
+  display: grid;
+  grid-template-columns: 1.15fr 1fr;
+  gap: 18px;
+  margin-top: 18px;
+  align-items: start;
+}
+/* On phones the two panels stack instead of sitting side by side. */
+@media (max-width: 720px){ .grid{ grid-template-columns: 1fr; } }
+
+.panel{
+  background: var(--card);
+  border: 1px solid var(--mist);
+  border-radius: var(--radius);
+  padding: 22px;
+}
+
+.eyebrow{
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .16em;
+  text-transform: uppercase;
+  color: var(--sea);
+  margin: 0 0 4px;
+}
+h2{
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 22px;
+  letter-spacing: -0.02em;
+  margin: 0 0 16px;
+}
+
+/* ---------- 5. FARE INPUT ---------------------------------------- */
+label{
+  display: block;
+  font-size: 14px;
+  font-weight: 500;
+  margin-bottom: 6px;
+}
+.field{ display: flex; gap: 8px; }
+
+/* The currency prefix sits inside the input's visual box. */
+.money{ position: relative; flex: 1; }
+.money::before{
+  content: "FJ$";
+  position: absolute;
+  left: 12px; top: 50%;
+  transform: translateY(-50%);
+  font-family: var(--mono);
+  font-size: 14px;
+  color: var(--sea);
+  pointer-events: none;
+}
+input[type="number"]{
+  width: 100%;
+  padding: 13px 12px 13px 48px;
+  font-family: var(--mono);
+  font-size: 17px;
+  color: var(--ink);
+  background: var(--paper);
+  border: 1px solid var(--mist);
+  border-radius: var(--radius);
+}
+input[type="number"]:focus{
+  outline: 2px solid var(--marigold);
+  outline-offset: 1px;
+}
+/* Hide the browser's little spinner arrows — the keypad is enough. */
+input::-webkit-outer-spin-button,
+input::-webkit-inner-spin-button{ -webkit-appearance: none; margin: 0; }
+input[type="number"]{ -moz-appearance: textfield; }
+
+button{
+  padding: 13px 20px;
+  font-family: var(--display);
+  font-weight: 700;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  background: var(--marigold);
+  border: none;
+  border-radius: var(--radius);
+  cursor: pointer;
+}
+button:hover{ background: #FFB944; }
+button:focus-visible{ outline: 2px solid var(--sea); outline-offset: 2px; }
+
+.fare-note{
+  font-family: var(--mono);
+  font-size: 12px;
+  color: var(--sea);
+  margin: 10px 0 0;
+}
+
+/* Error message, shown only when the input doesn't make sense. */
+.error{
+  margin: 12px 0 0;
+  padding: 10px 12px;
+  font-size: 14px;
+  color: var(--hibiscus);
+  background: rgba(181,52,42,.07);
+  border-left: 3px solid var(--hibiscus);
+  border-radius: 2px;
+}
+[hidden]{ display: none !important; }
+
+/* ---------- 6. THE TICKET (signature element) --------------------
+   The result prints as a tear-off stub: perforated edge, punched
+   holes, one hole per ride the student can afford.                */
+.ticket{
+  position: relative;
+  margin-top: 20px;
+  background: var(--sea);
+  color: var(--paper);
+  border-radius: var(--radius);
+  padding: 20px 22px 22px;
+  overflow: hidden;
+  animation: issue .35s ease-out;
+}
+/* Two notches carved out of the sides, where the ticket tears. */
+.ticket::before,
+.ticket::after{
+  content: "";
+  position: absolute;
+  top: 92px;
+  width: 20px; height: 20px;
+  background: var(--card);
+  border-radius: 50%;
+}
+.ticket::before{ left: -10px; }
+.ticket::after{ right: -10px; }
+
+@keyframes issue{
+  from{ opacity: 0; transform: translateY(10px); }
+  to  { opacity: 1; transform: none; }
+}
+
+.rides{
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: clamp(48px, 13vw, 76px);
+  line-height: .9;
+  letter-spacing: -0.04em;
+  color: var(--marigold);
+  margin: 0;
+}
+.rides small{
+  display: block;
+  font-family: var(--mono);
+  font-size: 12px;
+  font-weight: 400;
+  letter-spacing: .14em;
+  text-transform: uppercase;
+  color: var(--mist);
+  margin-top: 8px;
+}
+
+/* Dashed perforation line separating the stub from the summary. */
+.perf{
+  border: none;
+  border-top: 2px dashed rgba(233,237,228,.35);
+  margin: 22px 0 16px;
+}
+
+/* Punch holes: one dot per ride, staggered in on print. */
+.punches{
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-bottom: 16px;
+}
+.punch{
+  width: 12px; height: 12px;
+  border-radius: 50%;
+  background: rgba(233,237,228,.9);
+  animation: punch .25s ease-out backwards;
+}
+@keyframes punch{ from{ transform: scale(0); } to{ transform: scale(1); } }
+
+.lines{
+  font-family: var(--mono);
+  font-size: 13px;
+  margin: 0;
+}
+.lines div{
+  display: flex;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 5px 0;
+  border-bottom: 1px solid rgba(233,237,228,.15);
+}
+.lines div:last-child{ border-bottom: none; }
+.lines span:last-child{ color: var(--marigold); }
+
+/* ---------- 7. WEATHER PANEL ------------------------------------- */
+.temp{
+  font-family: var(--display);
+  font-weight: 800;
+  font-size: 64px;
+  line-height: .9;
+  letter-spacing: -0.04em;
+  margin: 0;
+}
+.temp sup{ font-size: 24px; top: -1.1em; }
+.cond{ font-size: 16px; font-weight: 500; margin: 6px 0 18px; }
+
+.stats{
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 1px;
+  background: var(--mist);   /* the gap colour becomes the hairlines */
+  border: 1px solid var(--mist);
+  border-radius: var(--radius);
+  overflow: hidden;
+}
+.stat{ background: var(--card); padding: 12px 10px; }
+.stat dt{
+  font-family: var(--mono);
+  font-size: 10px;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+  color: var(--sea);
+  margin: 0 0 4px;
+}
+.stat dd{ font-family: var(--mono); font-size: 17px; margin: 0; }
+
+/* Advisory strip: the practical "so what" of the forecast. */
+.advice{
+  margin: 16px 0 0;
+  padding: 12px 14px;
+  font-size: 14px;
+  background: var(--paper);
+  border-left: 3px solid var(--marigold);
+  border-radius: 2px;
+}
+.stamp{
+  font-family: var(--mono);
+  font-size: 11px;
+  letter-spacing: .1em;
+  text-transform: uppercase;
+  color: var(--sea);
+  margin: 14px 0 0;
+}
+
+/* Accessibility: users who ask for less motion get none. */
+@media (prefers-reduced-motion: reduce){
+  *{ animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+
+<body>
+<div class="wrap">
+
+  <!-- ===== HEADER: route board ===== -->
+  <header class="board">
+    <h1>Campus Bus<span>&amp; Weather</span></h1>
+    <p class="route">
+      Route <strong>Namaka &rarr; Nadi Town</strong><br>
+      <span id="today">&nbsp;</span>
+    </p>
+  </header>
+
+  <div class="grid">
+
+    <!-- ===== PANEL 1: fare calculator ===== -->
+    <section class="panel">
+      <p class="eyebrow">Fare planner</p>
+      <h2>How far does your budget go?</h2>
+
+      <label for="budget">Bus fare budget</label>
+      <div class="field">
+        <div class="money">
+          <!-- inputmode="decimal" brings up a number keypad on phones -->
+          <input id="budget" type="number" inputmode="decimal"
+                 min="0" step="0.10" placeholder="0.00">
+        </div>
+        <button id="calc">Count my rides</button>
+      </div>
+      <p class="fare-note">Flat fare assumed: FJ$1.50 per ride</p>
+
+      <!-- Error and result both start hidden and are filled in by JS. -->
+      <p class="error" id="error" role="alert" hidden></p>
+      <div id="result" hidden></div>
+    </section>
+
+    <!-- ===== PANEL 2: weather ===== -->
+    <section class="panel">
+      <p class="eyebrow">Nadi, Fiji &middot; today</p>
+      <h2 id="condition">Loading forecast&hellip;</h2>
+
+      <p class="temp" id="temp">--<sup>&deg;C</sup></p>
+      <p class="cond" id="range">&nbsp;</p>
+
+      <dl class="stats">
+        <div class="stat"><dt>High</dt><dd id="high">--</dd></div>
+        <div class="stat"><dt>Low</dt><dd id="low">--</dd></div>
+        <div class="stat"><dt>Rain</dt><dd id="rain">--</dd></div>
+      </dl>
+
+      <p class="advice" id="advice">Checking the sky over Nadi&hellip;</p>
+      <p class="stamp" id="source">&nbsp;</p>
+    </section>
+
+  </div>
+</div>
+
+<script>
+/* ================================================================
+   PART A — BUS FARE CALCULATOR
+   ================================================================ */
+
+const FARE = 1.50;                    // one ride, in Fiji dollars
+const budgetInput = document.getElementById('budget');
+const errorBox    = document.getElementById('error');
+const resultBox   = document.getElementById('result');
+
+/* Print a Fiji-dollar amount with exactly two decimals. */
+function fjd(amount){
+  return 'FJ$' + amount.toFixed(2);
+}
+
+/* Read the input, validate it, and either show an error or a ticket. */
+function calculate(){
+  const raw = budgetInput.value.trim();
+
+  // Validation. Each branch says what's wrong and how to fix it.
+  if(raw === ''){
+    return showError('Enter a budget first — for example, 12.50.');
+  }
+  const budget = Number(raw);
+  if(Number.isNaN(budget)){
+    return showError('That is not a number. Use digits only, like 12.50.');
+  }
+  if(budget < 0){
+    return showError('A budget cannot be negative. Try 0 or more.');
+  }
+  if(budget < FARE){
+    return showError('FJ$' + budget.toFixed(2) + ' is under one fare. You need at least FJ$1.50 for a single ride.');
+  }
+
+  errorBox.hidden = true;
+
+  // The maths. Math.floor because a part-ride buys you nothing.
+  const rides     = Math.floor(budget / FARE);
+  const spent     = rides * FARE;
+  const leftover  = budget - spent;
+  const roundTrips = Math.floor(rides / 2);   // campus and back = 2 rides
+
+  showTicket({ budget, rides, spent, leftover, roundTrips });
+}
+
+/* Show a validation message and clear any old ticket. */
+function showError(message){
+  errorBox.textContent = message;
+  errorBox.hidden = false;
+  resultBox.hidden = true;
+}
+
+/* Build the tear-off ticket and drop it into the page. */
+function showTicket(t){
+  // One punch hole per ride, capped at 40 so the card stays readable.
+  const shown  = Math.min(t.rides, 40);
+  let punches = '';
+  for(let i = 0; i < shown; i++){
+    // A tiny stagger makes the holes appear left to right.
+    punches += '<span class="punch" style="animation-delay:' + (i * 18) + 'ms"></span>';
+  }
+  const overflow = t.rides > shown
+    ? '<p class="fare-note" style="color:var(--mist)">+ ' + (t.rides - shown) + ' more rides not shown</p>'
+    : '';
+
+  resultBox.innerHTML = `
+    <div class="ticket">
+      <p class="rides">${t.rides}
+        <small>${t.rides === 1 ? 'ride' : 'rides'} at FJ$1.50</small>
+      </p>
+      <hr class="perf">
+      <div class="punches">${punches}</div>
+      ${overflow}
+      <div class="lines">
+        <div><span>Budget</span><span>${fjd(t.budget)}</span></div>
+        <div><span>Fares used</span><span>${fjd(t.spent)}</span></div>
+        <div><span>Change left</span><span>${fjd(t.leftover)}</span></div>
+        <div><span>Return trips</span><span>${t.roundTrips}</span></div>
+      </div>
+    </div>`;
+  resultBox.hidden = false;
+}
+
+// Calculate on click, and on Enter so the keyboard alone is enough.
+document.getElementById('calc').addEventListener('click', calculate);
+budgetInput.addEventListener('keydown', function(e){
+  if(e.key === 'Enter') calculate();
+});
+
+
+/* ================================================================
+   PART B — NADI WEATHER
+   Live data comes from Open-Meteo (a free API, no key needed).
+   If the request fails — no internet, offline demo — the dashboard
+   falls back to typical Nadi dry-season values so it never looks broken.
+   ================================================================ */
+
+// Open-Meteo's numeric weather codes, translated into plain words.
+const CODES = {
+  0:'Clear sky', 1:'Mainly clear', 2:'Partly cloudy', 3:'Overcast',
+  45:'Foggy', 48:'Freezing fog', 51:'Light drizzle', 53:'Drizzle',
+  55:'Heavy drizzle', 61:'Light rain', 63:'Rain', 65:'Heavy rain',
+  80:'Rain showers', 81:'Rain showers', 82:'Heavy showers',
+  95:'Thunderstorm', 96:'Storm with hail', 99:'Storm with hail'
+};
+
+// Nadi's coordinates (western Viti Levu).
+const LAT = -17.7765, LON = 177.4356;
+
+const API = 'https://api.open-meteo.com/v1/forecast'
+  + '?latitude=' + LAT + '&longitude=' + LON
+  + '&current=temperature_2m,weather_code'
+  + '&daily=temperature_2m_max,temperature_2m_min,precipitation_probability_max'
+  + '&timezone=Pacific/Fiji';
+
+/* Typical late-July Nadi conditions, used only if the API is unreachable.
+   The west is drier and a touch warmer than Suva, hence the different numbers. */
+const FALLBACK = {
+  temp: 25, code: 2, high: 25, low: 20, rain: 10, live: false
+};
+
+async function loadWeather(){
+  try{
+    const response = await fetch(API);
+    if(!response.ok) throw new Error('Weather service unavailable');
+    const data = await response.json();
+
+    render({
+      temp: Math.round(data.current.temperature_2m),
+      code: data.current.weather_code,
+      high: Math.round(data.daily.temperature_2m_max[0]),
+      low:  Math.round(data.daily.temperature_2m_min[0]),
+      rain: data.daily.precipitation_probability_max[0],
+      live: true
+    });
+  }catch(err){
+    // Fail quietly into sensible numbers rather than an empty card.
+    render(FALLBACK);
+  }
+}
+
+/* Paint the weather panel. */
+function render(w){
+  document.getElementById('condition').textContent = CODES[w.code] || 'Cloudy';
+  document.getElementById('temp').innerHTML = w.temp + '<sup>&deg;C</sup>';
+  document.getElementById('range').textContent = 'A standard dry-season afternoon on the west side.';
+  document.getElementById('high').textContent = w.high + '\u00B0';
+  document.getElementById('low').textContent  = w.low + '\u00B0';
+  document.getElementById('rain').textContent = w.rain + '%';
+  document.getElementById('advice').textContent = adviceFor(w);
+  document.getElementById('source').textContent =
+    w.live ? 'Live data \u00B7 Open-Meteo' : 'Offline \u00B7 seasonal averages';
+}
+
+/* Turn the numbers into something you can act on at the bus stand. */
+function adviceFor(w){
+  if(w.rain >= 60) return 'Heavy rain likely. Carry an umbrella and expect the stand to be full — leave 15 minutes earlier.';
+  if(w.rain >= 30) return 'Showers are possible. Keep an umbrella in your bag.';
+  if(w.high >= 30) return 'Hot one. Take water, and sit away from the sunny side of the bus.';
+  return 'Clear enough to walk part of the way and save a fare.';
+}
+
+// Print today's date on the route board, Fiji time.
+document.getElementById('today').textContent =
+  new Date().toLocaleDateString('en-FJ', {
+    weekday: 'long', day: 'numeric', month: 'long'
+  });
+
+loadWeather();   // fetch the forecast as soon as the page opens
+</script>
+</body>
+</html>
